@@ -67,7 +67,7 @@ class Ctlogs:
     def ip(self, ipaddr: str, after: Optional[str] = None) -> Dict[str, Any]:
         """Certificates by IP-address (v4 or v6)."""
         return self._get(f"/ip/{urllib.parse.quote(ipaddr, safe='')}", after=after)
-
+        
     def cert(self, cert_id: str) -> Dict[str, Any]:
         """Full record of one certificate (search-result id or 64-hex SHA-256)."""
         return self._get(f"/cert/{urllib.parse.quote(cert_id, safe='')}")
@@ -80,6 +80,10 @@ class Ctlogs:
         if self.api_key:
             url += "?" + urllib.parse.urlencode({"key": self.api_key})
         return url
+
+    def cert_blob(self, cert_id: str, kind: str = "final.pem") -> str:
+        """Certificate blob of raw certificate (when archived)."""
+        return self._get(self.cert_blob_url(cert_id, kind))
 
     def search_all(self, method: str, q: str) -> Iterator[Dict[str, Any]]:
         """Iterate every result row across pages, following next_cursor."""
@@ -113,7 +117,10 @@ class Ctlogs:
         req = urllib.request.Request(url, headers=self.headers)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                try:
+                    return json.loads(resp.read().decode("utf-8"))
+                except json.JSONDecodeError:
+                    return resp.read().decode("utf-8")
         except urllib.error.HTTPError as e:
             raw = e.read().decode("utf-8", "replace")
             try:
