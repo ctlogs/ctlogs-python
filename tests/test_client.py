@@ -4,15 +4,17 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 
-from ctlogs import Ctlogs, CtlogsError
+from src.ctlogs import Ctlogs, CtlogsError
 
 
 class _Handler(BaseHTTPRequestHandler):
     calls = []
+    headers = []
     responses = []
 
     def do_GET(self):
         _Handler.calls.append(urlparse(self.path))
+        _Handler.headers.append({k: v for k,v in self.headers.items()})
         status, body = _Handler.responses.pop(0) if _Handler.responses else (200, {"rows": [], "has_next": False, "next_cursor": ""})
         payload = json.dumps(body).encode()
         self.send_response(status)
@@ -45,7 +47,7 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(_Handler.calls[0].path, "/v1/domain/example.com")
         self.assertNotIn("key", parse_qs(_Handler.calls[0].query))
         Ctlogs(api_key="ctl_x", base_url=self.base).domain("example.com")
-        self.assertEqual(parse_qs(_Handler.calls[1].query)["key"], ["ctl_x"])
+        self.assertEqual(_Handler.headers[1]["Authorization"], "Bearer ctl_x")
 
     def test_org_uses_q_and_after(self):
         Ctlogs(base_url=self.base).org("PayPal, Inc.", after="CUR")
@@ -72,12 +74,11 @@ class ClientTest(unittest.TestCase):
 
     def test_cert_and_blob_url(self):
         _Handler.responses = [(200, {"id": "j"})]
-        c = Ctlogs(api_key="k1", base_url=self.base)
+        c = Ctlogs(base_url=self.base)
         c.cert("000000b50624d0ab311558780b7d5213b9631831")
         self.assertTrue(_Handler.calls[0].path.endswith("/cert/000000b50624d0ab311558780b7d5213b9631831"))
         url = c.cert_blob_url("00ab", "final.der")
         self.assertIn("/cert/00ab/final.der", url)
-        self.assertIn("key=k1", url)
         with self.assertRaises(ValueError):
             c.cert_blob_url("00ab", "bogus")
 

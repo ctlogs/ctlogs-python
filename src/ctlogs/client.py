@@ -31,6 +31,12 @@ class Ctlogs:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.headers = {
+            "Accept": "application/json",
+            "User-Agent": _UA
+        }
+        if api_key:
+            self.headers["Authorization"] = f"Bearer {api_key}"
 
     # -- search methods -----------------------------------------------------
 
@@ -45,6 +51,10 @@ class Ctlogs:
     def org(self, name: str, after: Optional[str] = None) -> Dict[str, Any]:
         """Certificates by subject organization (10 quota units per call)."""
         return self._get("/org", q=name, after=after)
+    
+    def bimi(self, name: str, after: Optional[str] = None) -> Dict[str, Any]:
+        """Verified Mark and Common Mark certificates for domain or org."""
+        return self._get("/bimi", q=name, after=after)
 
     def serial(self, serial_hex: str, after: Optional[str] = None) -> Dict[str, Any]:
         """Certificates by serial number (4-42 hex chars, separators tolerated)."""
@@ -54,6 +64,10 @@ class Ctlogs:
         """Certificates sharing one public key (SPKI SHA-256, 64 hex chars)."""
         return self._get(f"/spki/{urllib.parse.quote(sha256_hex, safe='')}", after=after)
 
+    def ip(self, ipaddr: str, after: Optional[str] = None) -> Dict[str, Any]:
+        """Certificates by IP-address (v4 or v6)."""
+        return self._get(f"/ip/{urllib.parse.quote(ipaddr, safe='')}", after=after)
+        
     def cert(self, cert_id: str) -> Dict[str, Any]:
         """Full record of one certificate (search-result id or 64-hex SHA-256)."""
         return self._get(f"/cert/{urllib.parse.quote(cert_id, safe='')}")
@@ -67,14 +81,20 @@ class Ctlogs:
             url += "?" + urllib.parse.urlencode({"key": self.api_key})
         return url
 
+    def cert_blob(self, cert_id: str, kind: str = "final.pem") -> str:
+        """Certificate blob of raw certificate (when archived)."""
+        return self._get(self.cert_blob_url(cert_id, kind))
+
     def search_all(self, method: str, q: str) -> Iterator[Dict[str, Any]]:
         """Iterate every result row across pages, following next_cursor."""
         call = {
             "domain": self.domain,
             "subdomains": self.subdomains,
             "org": self.org,
+            "bimi": self.bimi,
             "serial": self.serial,
             "spki": self.spki,
+            "ip": self.ip,
         }.get(method)
         if call is None:
             raise ValueError(f"unknown search method: {method}")
@@ -91,15 +111,16 @@ class Ctlogs:
 
     def _get(self, path: str, **params: Optional[str]) -> Dict[str, Any]:
         query = {k: v for k, v in params.items() if v}
-        if self.api_key:
-            query["key"] = self.api_key
         url = self.base_url + path
         if query:
             url += "?" + urllib.parse.urlencode(query)
-        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": _UA})
+        req = urllib.request.Request(url, headers=self.headers)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                try:
+                    return json.loads(resp.read().decode("utf-8"))
+                except json.JSONDecodeError:
+                    return resp.read().decode("utf-8")
         except urllib.error.HTTPError as e:
             raw = e.read().decode("utf-8", "replace")
             try:
