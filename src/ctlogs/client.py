@@ -52,9 +52,9 @@ class Ctlogs:
         """Certificates by subject organization (10 quota units per call)."""
         return self._get("/org", q=name, after=after)
     
-    def bimi(self, name: str, type: Optional[str] = None) -> Dict[str, Any]:
+    def bimi(self, name: str, after: Optional[str] = None) -> Dict[str, Any]:
         """Verified Mark and Common Mark certificates for domain or org."""
-        return self._get("/bimi", q=name, type=type)
+        return self._get("/bimi", q=name, after=after)
 
     def serial(self, serial_hex: str, after: Optional[str] = None) -> Dict[str, Any]:
         """Certificates by serial number (4-42 hex chars, separators tolerated)."""
@@ -63,6 +63,10 @@ class Ctlogs:
     def spki(self, sha256_hex: str, after: Optional[str] = None) -> Dict[str, Any]:
         """Certificates sharing one public key (SPKI SHA-256, 64 hex chars)."""
         return self._get(f"/spki/{urllib.parse.quote(sha256_hex, safe='')}", after=after)
+
+    def ip(self, ipaddr: str, after: Optional[str] = None) -> Dict[str, Any]:
+        """Certificates by IP-address (v4 or v6)."""
+        return self._get(f"/ip/{urllib.parse.quote(ipaddr, safe='')}", after=after)
 
     def cert(self, cert_id: str) -> Dict[str, Any]:
         """Full record of one certificate (search-result id or 64-hex SHA-256)."""
@@ -77,10 +81,6 @@ class Ctlogs:
             url += "?" + urllib.parse.urlencode({"key": self.api_key})
         return url
 
-    def ip(self, ipaddr: str) ->  Dict[str, Any]:
-        """Certificates by IP-address (v4 or v6)."""
-        return self._get(f"/ip/{urllib.parse.quote(ipaddr, safe='')}")
-        
     def search_all(self, method: str, q: str) -> Iterator[Dict[str, Any]]:
         """Iterate every result row across pages, following next_cursor."""
         call = {
